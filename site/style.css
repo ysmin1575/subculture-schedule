@@ -5,7 +5,7 @@
   --accent: #d4e83e; --ink: #0a0a0a;
   --bad: #ff7a7a; --warn: #ffb547;
   --wuwa: #5cc8e0; --zzz: #ffa630; --limbus: #e8455c;
-  --day: 34px; --row: 26px; --cut: 8px;
+  --day: 34px; --row: 30px; --cut: 8px;
   --f-body: system-ui, sans-serif; --f-display: var(--f-body); --f-mono: monospace;
   --display-weight: 400; --display-space: 0.02em;
 }
@@ -50,8 +50,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .side .panel { padding: 12px 14px; }
 .timeline { display: flex; flex-direction: column; min-height: 0; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; border-bottom: 1px solid var(--line); }
-.panel-head h2 { font-size: 16px; display: flex; align-items: center; gap: 8px; }
-.panel-head h2 i { width: 14px; height: 9px; background: var(--accent); transform: skewX(-24deg); }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.tab {
+  font-family: var(--f-display); font-weight: var(--display-weight); letter-spacing: var(--display-space); font-size: 16px;
+  padding: 3px 20px; border: 0; background: var(--card2); color: var(--muted); box-shadow: inset 0 -3px 0 var(--gc);
+  clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
+}
+.tab:hover, .tab:focus-visible { color: var(--text); }
+.tab:focus-visible { text-decoration: underline; }
+.tab[aria-selected="true"] { background: var(--gc); color: var(--ink); }
+.tab .short { display: none; }
+.btn { white-space: nowrap; flex: none; }
 .btn { background: var(--card2); border: 1px solid var(--edge); padding: 3px 12px; font-size: 12px; }
 .btn:hover { border-color: var(--accent); }
 .sec { font-size: 14px; margin: 0 0 8px; }
@@ -75,12 +84,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .bg .we { position: absolute; top: 0; bottom: 0; width: var(--day); background: rgba(255, 255, 255, .035); }
 .now { position: absolute; top: 46px; bottom: 0; width: 2px; background: var(--accent); z-index: 1; pointer-events: none; }
 
-.lane { position: relative; padding-bottom: 10px; border-bottom: 1px solid var(--edge); }
+.lane { position: relative; padding-bottom: 10px; }
 .lane-head { position: sticky; left: 0; z-index: 5; width: var(--vw, 100%); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px 6px; }
-.lane-head .g {
-  font-family: var(--f-display); font-weight: var(--display-weight); font-size: 16px; color: var(--ink); background: var(--gc);
-  padding: 1px 16px; clip-path: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%);
-}
 .lane-head .v { font-size: 13px; color: var(--sub); background: color-mix(in srgb, var(--panel) 85%, transparent); padding: 0 4px; }
 .lane-head .v b { font-family: var(--f-mono); color: var(--text); }
 .kpi { margin-left: auto; display: flex; gap: 6px; }
@@ -96,11 +101,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .bar {
   position: absolute; top: 0; height: var(--row); min-width: 8px; padding: 0; border: 0; text-align: left;
-  overflow: clip; white-space: nowrap; font-size: 12.5px; line-height: var(--row); color: var(--text);
+  overflow: clip; white-space: nowrap; font-size: 13.5px; line-height: var(--row); color: var(--text);
   background: color-mix(in srgb, var(--gc) 20%, var(--card)); border-left: 3px solid var(--gc);
 }
 .bar .bl { position: sticky; left: 8px; display: inline-block; padding: 0 8px; }
-.bar .bl em { font-style: normal; opacity: .72; margin-left: 6px; font-size: 11.5px; display: inline-block; max-width: 190px; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
+.bar .bl em { font-style: normal; opacity: .72; margin-left: 6px; font-size: 12.5px; display: inline-block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
 .bar.banner { background: var(--gc); color: var(--ink); font-weight: 600; border-left: 0; }
 .bar.update { background: repeating-linear-gradient(-60deg, var(--gc) 0 5px, var(--ink) 5px 10px); border-left: 0; }
 .bar.challenge { background: transparent; border: 1px dashed var(--gc); border-left: 3px solid var(--gc); }
@@ -109,7 +114,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .bar.ended { opacity: .38; }
 .bar.future { opacity: .8; }
 .bar:hover, .bar.sel { outline: 2px solid var(--text); outline-offset: 1px; z-index: 3; opacity: 1; }
-.out { position: absolute; top: 0; line-height: var(--row); font-size: 12.5px; white-space: nowrap; color: var(--sub); padding-left: 7px; pointer-events: none; max-width: 460px; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, var(--panel) 80%, transparent); }
+.out { position: absolute; top: 0; line-height: var(--row); font-size: 13.5px; white-space: nowrap; color: var(--sub); padding-left: 7px; pointer-events: none; max-width: 460px; overflow: hidden; text-overflow: ellipsis; background: color-mix(in srgb, var(--panel) 80%, transparent); }
 .out em { font-style: normal; color: var(--muted); margin-left: 6px; font-size: 11.5px; }
 .dd { font-family: var(--f-mono); font-size: 11px; margin-left: 8px; padding: 1px 5px; background: rgba(0, 0, 0, .55); color: var(--text); font-weight: 500; }
 .dd.hot { background: var(--warn); color: var(--ink); }
@@ -121,7 +126,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .chip[aria-pressed="true"] { color: var(--text); border-color: var(--sub); background: var(--card2); }
 .chip .sw { width: 16px; height: 10px; flex: none; opacity: .35; }
 .chip[aria-pressed="true"] .sw { opacity: 1; }
-.sw.g { background: var(--gc); transform: skewX(-24deg); }
 .sw.banner { background: var(--text); }
 .sw.event { background: color-mix(in srgb, var(--text) 25%, var(--card)); border-left: 3px solid var(--text); }
 .sw.update { background: repeating-linear-gradient(-60deg, var(--text) 0 3px, var(--ink) 3px 6px); }
@@ -167,6 +171,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .side { overflow: visible; }
   .timeline { height: 72vh; }
   .counts { display: none; }
+  .tab .long { display: none; }
+  .tab .short { display: inline; }
   .status { margin-left: auto; }
   .kpi { margin-left: 0; width: 100%; }
   .detail { display: none; }

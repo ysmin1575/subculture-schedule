@@ -40,7 +40,7 @@
 <main class="layout">
   <section class="panel timeline" aria-label="일정 타임라인">
     <div class="panel-head">
-      <h2><i></i>타임라인</h2>
+      <div class="tabs" id="gameTabs" role="tablist" aria-label="게임 고르기"></div>
       <button class="btn" id="goNow" type="button">지금으로</button>
     </div>
     <div class="tl-scroll" id="tlScroll"><div class="tl" id="tl"></div></div>
@@ -50,8 +50,6 @@
     <section class="panel detail" id="detail" aria-live="polite"></section>
 
     <section class="panel">
-      <h3 class="sec">게임</h3>
-      <div class="chips" id="gameChips"></div>
       <h3 class="sec">종류</h3>
       <div class="chips" id="typeChips"></div>
     </section>

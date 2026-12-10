@@ -4,6 +4,7 @@ const PAST_DAYS = 10;   // 오늘 기준 왼쪽으로 보여 줄 날 수
 const TOTAL_DAYS = 56;  // 타임라인 전체 날 수
 const GAME_ORDER = ['wuwa', 'zzz', 'limbus'];
 const GAME_SHORT = { wuwa: '명조', zzz: '젠레스 존 제로', limbus: '림버스 컴퍼니' };
+const GAME_TAB_SHORT = { wuwa: '명조', zzz: '젠존제', limbus: '림버스' }; // 폰처럼 좁은 화면의 탭 이름
 const TYPES = { update: '업데이트', banner: '픽업', event: '이벤트', challenge: '도전', shop: '상점·패스' };
 const TYPE_ORDER = Object.keys(TYPES);
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
@@ -16,7 +17,7 @@ const saved = JSON.parse(localStorage.getItem('schedule-filter') || '{}');
 const state = {
   data: null,
   loadFailed: false,
-  games: new Set(saved.games || GAME_ORDER),
+  game: GAME_ORDER.includes(saved.game) ? saved.game : GAME_ORDER[0],   // 타임라인에 보이는 게임 (한 번에 하나)
   types: new Set(saved.types || TYPE_ORDER),
   selected: null,
   scrolled: false,
@@ -62,7 +63,8 @@ async function load() {
   render();
 }
 
-const visibleItems = () => state.data.items.filter((it) => state.games.has(it.game) && state.types.has(it.type));
+const visibleItems = () => state.data.items.filter((it) => state.types.has(it.type));
+const saveFilter = () => localStorage.setItem('schedule-filter', JSON.stringify({ game: state.game, types: [...state.types] }));
 
 // ── 그리기 ──
 function render() {
@@ -96,8 +98,8 @@ function renderStatus() {
 }
 
 function renderChips() {
-  $('gameChips').innerHTML = GAME_ORDER.map((g) =>
-    `<button class="chip" type="button" data-kind="games" data-key="${g}" aria-pressed="${state.games.has(g)}" style="--gc:var(--${g})"><span class="sw g"></span>${GAME_SHORT[g]}</button>`).join('');
+  $('gameTabs').innerHTML = GAME_ORDER.map((g) =>
+    `<button class="tab" type="button" role="tab" data-game="${g}" aria-selected="${state.game === g}" style="--gc:var(--${g})" aria-label="${GAME_SHORT[g]}"><span class="long">${GAME_SHORT[g]}</span><span class="short">${GAME_TAB_SHORT[g]}</span></button>`).join('');
   $('typeChips').innerHTML = TYPE_ORDER.map((t) =>
     `<button class="chip" type="button" data-kind="types" data-key="${t}" aria-pressed="${state.types.has(t)}"><span class="sw ${t}"></span>${TYPES[t]}</button>`).join('');
 }
@@ -124,7 +126,7 @@ function renderTimeline() {
   const items = visibleItems().filter((it) => Date.parse(it.end) > t0 && Date.parse(it.start) < t1);
   let lanes = '';
   for (const g of GAME_ORDER) {
-    if (!state.games.has(g)) continue;
+    if (g !== state.game) continue;
     const meta = state.data.games[g] || {};
     const mine = items.filter((it) => it.game === g)
       .sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type) || Date.parse(a.end) - Date.parse(b.end));
@@ -132,7 +134,7 @@ function renderTimeline() {
     const ending = active.filter((it) => Date.parse(it.end) - now < 7 * DAY).length;
     const v = meta.version;
 
-    let head = `<span class="g">${GAME_SHORT[g]}</span>`;
+    let head = '';
     if (v) head += `<span class="v"><b>${esc(v.label)}</b>${v.name ? ` 「${esc(v.name)}」` : ''}</span>`;
     head += `<span class="kpi"><span>진행 중<b>${active.length}</b></span><span class="${ending ? 'hot' : ''}">7일 안 종료<b>${ending}</b></span>`;
     if (v && v.end && Date.parse(v.end) > now) head += `<span>다음 버전까지<b>D-${dayDiff(Date.parse(v.end), now)}</b></span>`;
@@ -184,7 +186,7 @@ function renderLists() {
   const now = Date.now();
   const d = state.data;
   // 버전 종료(=다음 버전 시작)도 목록에 함께 넣는다
-  const versions = GAME_ORDER.filter((g) => state.games.has(g) && d.games[g]?.version?.end).map((g) => ({
+  const versions = GAME_ORDER.filter((g) => d.games[g]?.version?.end).map((g) => ({
     id: `version:${g}`, game: g, type: 'update', title: `${d.games[g].version.label} 버전 종료 · 다음 버전`,
     start: d.games[g].version.start || d.games[g].version.end, end: d.games[g].version.end,
   }));
@@ -202,7 +204,7 @@ function renderLists() {
   $('endingList').innerHTML = ending.map((it) => li(it, (i) => i.end)).join('') || '<li class="empty">7일 안에 끝나는 일정이 없어요.</li>';
   $('startingList').innerHTML = starting.map((it) => li(it, (i) => i.start)).join('') || '<li class="empty">공지된 예정 일정이 아직 없어요.</li>';
 
-  const news = (state.games.has('limbus') && d.games.limbus?.news) || [];
+  const news = (state.game === 'limbus' && d.games.limbus?.news) || [];
   $('newsPanel').hidden = !news.length;
   $('newsList').innerHTML = news.map((n) =>
     `<li><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a><time>${full(n.time)}</time></li>`).join('');
@@ -232,19 +234,24 @@ function renderDetail() {
 
 // ── 누르기 ──
 document.addEventListener('click', (ev) => {
+  const tab = ev.target.closest('.tab');
+  if (tab) { state.game = tab.dataset.game; state.selected = null; saveFilter(); return render(); }
   const chip = ev.target.closest('.chip');
   if (chip) {
-    const set = state[chip.dataset.kind];
-    set.has(chip.dataset.key) ? set.delete(chip.dataset.key) : set.add(chip.dataset.key);
-    localStorage.setItem('schedule-filter', JSON.stringify({ games: [...state.games], types: [...state.types] }));
+    const key = chip.dataset.key;
+    state.types.has(key) ? state.types.delete(key) : state.types.add(key);
+    saveFilter();
     return render();
   }
   if (ev.target.closest('.detail .x')) { state.selected = null; return render(); }
   const pick = ev.target.closest('[data-id]');
   if (pick) {
     const id = pick.dataset.id;
-    if (id.startsWith('version:')) return;
+    // 옆 목록은 세 게임을 다 보여 주므로, 누르면 그 게임 탭으로 넘어간다
+    if (id.startsWith('version:')) { state.game = id.slice(8); saveFilter(); return render(); }
     state.selected = state.selected === id && pick.classList.contains('bar') ? null : id;
+    const it = state.data.items.find((i) => i.id === id);
+    if (it && it.game !== state.game) { state.game = it.game; saveFilter(); }
     render();
     if (!pick.classList.contains('bar')) {
       document.querySelector(`.bar[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
