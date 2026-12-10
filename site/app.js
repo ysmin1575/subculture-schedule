@@ -105,7 +105,8 @@ function renderChips() {
 function renderTimeline() {
   const now = Date.now();
   const scroll = $('tlScroll');
-  const dayW = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--day'));
+  // 넓은 모니터에서는 하루 칸을 늘려 타임라인이 창을 꽉 채우게 한다
+  const dayW = Math.max(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--day')), scroll.clientWidth / TOTAL_DAYS);
   const t0 = startOfDay(now) - PAST_DAYS * DAY;
   const t1 = t0 + TOTAL_DAYS * DAY;
   const x = (t) => (Math.min(Math.max(t, t0), t1) - t0) / DAY * dayW;
@@ -166,6 +167,7 @@ function renderTimeline() {
 
   const tl = $('tl');
   tl.style.width = `${TOTAL_DAYS * dayW}px`;
+  tl.style.setProperty('--day', `${dayW}px`);
   tl.style.setProperty('--vw', `${scroll.clientWidth}px`);
   tl.innerHTML = `<div class="axis">${axis}</div><div class="bg">${bg}</div><div class="now" style="left:${x(now)}px"></div>${lanes}`;
 
