@@ -62,5 +62,5 @@ https://store.steampowered.com/events/ajaxgetadjacentpartnerevents/?appid=197353
 4. 같은 일정이 이미 있으면(제목과 시작이 같음) 새로 넣지 않고, 달라진 값만 고친다.
 5. 끝난 지 14일이 넘은 항목은 지운다. `coveredNotices`도 6주 넘은 gid는 지운다.
 6. 다 채웠으면 `node collect.mjs`를 돌려 `site/data/schedule.json`에 반영되는지 확인한다.
-   그다음 `limbus-details.json`만 커밋해서 올린다(`git add limbus-details.json` → `git commit` → `git push`). 올리면 GitHub가 사이트를 다시 만든다. 다른 파일은 함께 올리지 않는다.
+   사이트에 반영하려면 이 파일을 GitHub에 올려야 한다. 올리기는 사용자가 허락한 경우에만 한다.
 7. 읽기 애매한 것은 틀린 값을 넣느니 `unsure`에 남긴다.
