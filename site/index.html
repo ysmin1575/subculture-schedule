@@ -44,6 +44,26 @@
       <button class="btn" id="goNow" type="button">지금으로</button>
     </div>
     <div class="tl-scroll" id="tlScroll"><div class="tl" id="tl"></div></div>
+
+    <div class="packs" id="packs" hidden>
+      <div class="pk-filters">
+        <div class="pk-row">
+          <span class="pk-label">던전</span>
+          <div class="pk-seg" id="pkMode"></div>
+          <input class="pk-search" id="pkSearch" type="search" placeholder="팩 이름 찾기" aria-label="팩 이름 찾기" autocomplete="off">
+        </div>
+        <div class="pk-row" id="pkFloorRow">
+          <span class="pk-label">층</span>
+          <div class="pk-floors" id="pkFloors"></div>
+        </div>
+        <div class="pk-row">
+          <span class="pk-label">분류</span>
+          <div class="chips" id="pkGroups"></div>
+        </div>
+      </div>
+      <div class="pk-meta" id="pkMeta"></div>
+      <ul class="pk-grid" id="pkGrid"></ul>
+    </div>
   </section>
 
   <aside class="side">

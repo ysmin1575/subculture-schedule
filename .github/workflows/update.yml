@@ -34,8 +34,11 @@ jobs:
         run: |
           mkdir -p site/data
           curl -fsS "${{ steps.pages.outputs.base_url }}/data/schedule.json" -o site/data/schedule.json || rm -f site/data/schedule.json
+          curl -fsS "${{ steps.pages.outputs.base_url }}/data/packs.json" -o site/data/packs.json || rm -f site/data/packs.json
       - name: 공지 모으기
         run: node collect.mjs
+      - name: 림버스 테마팩 목록 모으기 (하루에 한 번만 원본을 다시 읽는다)
+        run: node packs-collect.mjs
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

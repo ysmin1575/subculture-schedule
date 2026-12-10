@@ -5,6 +5,10 @@ const TOTAL_DAYS = 56;  // 타임라인 전체 날 수
 const GAME_ORDER = ['wuwa', 'zzz', 'limbus'];
 const GAME_SHORT = { wuwa: '명조', zzz: '젠레스 존 제로', limbus: '림버스 컴퍼니' };
 const GAME_TAB_SHORT = { wuwa: '명조', zzz: '젠존제', limbus: '림버스' }; // 폰처럼 좁은 화면의 탭 이름
+const PACKS = 'packs';                       // 네 번째 탭: 림버스 거울 던전 테마팩 (data/packs.json)
+const PK_MODES = { all: '전체', normal: '일반', hard: '하드' };
+const PK_ZONES = [['하드', 1, 5], ['평행중첩', 6, 10], ['익스트림', 11, 15]];   // 하드 던전의 층 구간
+const PK_NEW_DAYS = 14;
 const TYPES = { update: '업데이트', banner: '픽업', event: '이벤트', challenge: '도전', shop: '상점·패스' };
 const TYPE_ORDER = Object.keys(TYPES);
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
@@ -17,7 +21,9 @@ const saved = JSON.parse(localStorage.getItem('schedule-filter') || '{}');
 const state = {
   data: null,
   loadFailed: false,
-  game: GAME_ORDER.includes(saved.game) ? saved.game : GAME_ORDER[0],   // 타임라인에 보이는 게임 (한 번에 하나)
+  game: [...GAME_ORDER, PACKS].includes(saved.game) ? saved.game : GAME_ORDER[0],   // 지금 보이는 탭 (게임 하나 또는 테마팩)
+  packs: null,
+  pk: { mode: 'all', floor: null, group: 'all', q: '' },
   types: new Set(saved.types || TYPE_ORDER),
   selected: null,
   scrolled: false,
@@ -60,6 +66,10 @@ async function load() {
   } catch {
     state.loadFailed = true;
   }
+  try {
+    const res = await fetch(`data/packs.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (res.ok) state.packs = await res.json();
+  } catch { /* 지난번에 받은 것을 그대로 둔다 */ }
   render();
 }
 
@@ -71,7 +81,11 @@ function render() {
   renderStatus();
   if (!state.data) return;
   renderChips();
-  renderTimeline();
+  const packs = state.game === PACKS;
+  $('tlScroll').hidden = packs;
+  $('goNow').hidden = packs;
+  $('packs').hidden = !packs;
+  packs ? renderPacks() : renderTimeline();
   renderLists();
   renderDetail();
 }
@@ -98,8 +112,9 @@ function renderStatus() {
 }
 
 function renderChips() {
-  $('gameTabs').innerHTML = GAME_ORDER.map((g) =>
-    `<button class="tab" type="button" role="tab" data-game="${g}" aria-selected="${state.game === g}" style="--gc:var(--${g})" aria-label="${GAME_SHORT[g]}"><span class="long">${GAME_SHORT[g]}</span><span class="short">${GAME_TAB_SHORT[g]}</span></button>`).join('');
+  const tab = (key, long, short, color) =>
+    `<button class="tab" type="button" role="tab" data-game="${key}" aria-selected="${state.game === key}" style="--gc:var(--${color})" aria-label="${long}"><span class="long">${long}</span><span class="short">${short}</span></button>`;
+  $('gameTabs').innerHTML = GAME_ORDER.map((g) => tab(g, GAME_SHORT[g], GAME_TAB_SHORT[g], g)).join('') + tab(PACKS, '림버스 테마팩', '테마팩', 'limbus');
   $('typeChips').innerHTML = TYPE_ORDER.map((t) =>
     `<button class="chip" type="button" data-kind="types" data-key="${t}" aria-pressed="${state.types.has(t)}"><span class="sw ${t}"></span>${TYPES[t]}</button>`).join('');
 }
@@ -182,6 +197,75 @@ function goNow() {
   if (nowLine) scroll.scrollLeft = nowLine.offsetLeft - scroll.clientWidth * 0.22;
 }
 
+// ── 테마팩 ──
+// [4, 5] → "4·5", [4, 5, 6, 7] → "4~7"
+function floorText(list) {
+  const runs = [];
+  for (const n of list) {
+    const last = runs[runs.length - 1];
+    if (last && n === last[1] + 1) last[1] = n; else runs.push([n, n]);
+  }
+  return runs.map(([a, b]) => (a === b ? a : b === a + 1 ? `${a}·${b}` : `${a}~${b}`)).join('·');
+}
+
+function renderPacks() {
+  const f = state.pk, data = state.packs;
+  const btn = (kind, v, label, on) => `<button type="button" data-pk="${kind}" data-v="${esc(v)}" aria-pressed="${on}">${label}</button>`;
+  $('pkMode').innerHTML = Object.entries(PK_MODES).map(([k, label]) => btn('mode', k, label, f.mode === k)).join('');
+  $('pkFloorRow').hidden = f.mode === 'all';
+  const zones = f.mode === 'normal' ? [['', 1, 5]] : PK_ZONES;
+  $('pkFloors').innerHTML = btn('floor', '', '전체', !f.floor) + zones.map(([name, a, b]) => {
+    let s = name ? `<small>${name}</small>` : '';
+    for (let n = a; n <= b; n++) s += btn('floor', n, n, f.floor === n);
+    return `<span class="fg">${s}</span>`;
+  }).join('');
+
+  const all = data?.packs || [];
+  const groups = [...new Set(all.map((p) => p.group))];
+  $('pkGroups').innerHTML = [['all', '전체', all.length], ...groups.map((g) => [g, g, all.filter((p) => p.group === g).length])]
+    .map(([v, label, n]) => `<button class="chip" type="button" data-pk="group" data-v="${esc(v)}" aria-pressed="${f.group === v}">${esc(label)}<b>${n}</b></button>`).join('');
+  renderPackGrid();
+}
+
+function renderPackGrid() {
+  const f = state.pk, data = state.packs, now = Date.now();
+  if (!data) {
+    $('pkMeta').textContent = '';
+    $('pkGrid').innerHTML = '<li class="pk-empty">테마팩 자료를 아직 받지 못했어요. 잠시 뒤에 다시 열어 주세요.</li>';
+    return;
+  }
+  const shown = data.packs.filter((p) => {
+    if (f.group !== 'all' && p.group !== f.group) return false;
+    if (f.q && !p.name.toLowerCase().includes(f.q)) return false;
+    if (f.mode === 'all') return true;
+    return f.floor ? p[f.mode].includes(f.floor) : p[f.mode].length > 0;
+  });
+  $('pkMeta').innerHTML = `<span><b>${shown.length}</b>개 / 전체 ${data.packs.length}개</span>`
+    + `<span class="legend">칸 그림 = 일반 1~5층 / 하드 1~5 · 평행중첩 6~10 · 익스트림 11~15층</span>`
+    + `<span class="src${data.ok ? '' : ' warn'}">${data.ok ? '' : '원본을 읽지 못해 지난 자료예요 · '}출처 <a href="${esc(data.source.url)}" target="_blank" rel="noopener">${esc(data.source.name)}</a>`
+    + `${data.sourceDate ? ` · 원본 자료 ${esc(data.sourceDate)}` : ''}${data.checkedAt ? ` · 확인 ${full(data.checkedAt)}` : ''}</span>`;
+
+  const cells = (list, count, mode) => {
+    let s = '';
+    for (let n = 1; n <= count; n++) s += `<i class="${list.includes(n) ? 'on' : ''}${f.mode === mode && f.floor === n ? ' sel' : ''}"></i>`;
+    return s;
+  };
+  $('pkGrid').innerHTML = shown.map((p) => {
+    const where = [p.normal.length ? `일반 ${floorText(p.normal)}F` : '', p.hard.length ? `하드 ${floorText(p.hard)}F` : ''].filter(Boolean).join(' / ') || '등장 층 정보 없음';
+    const isNew = p.firstSeen && now - Date.parse(p.firstSeen) < PK_NEW_DAYS * DAY;
+    const body = (p.img ? `<img class="pk-img" src="${esc(p.img)}" alt="" loading="lazy">` : '') + `<span class="pk-body"><span class="pk-top"><span>${esc(p.group)}</span>`
+      + (p.tier === '하드' ? '<span class="pk-tag tier">난이도 하드</span>' : '')
+      + (p.long ? '<span class="pk-tag">장기 전투</span>' : '')
+      + (isNew ? '<span class="pk-tag new">새로 올라옴</span>' : '')
+      + (p.manual ? '<span class="pk-tag">직접 추가</span>' : '') + '</span>'
+      + `<span class="pk-name">${esc(p.name)}</span><span class="pk-where">${where}</span>`
+      + `<span class="pk-map" aria-hidden="true"><span>일반</span><span class="pk-cells">${cells(p.normal, 5, 'normal')}</span>`
+      + `<span>하드</span><span class="pk-cells">${cells(p.hard, 15, 'hard')}</span></span></span>`;
+    return p.manual ? `<li><div class="pk-card">${body}</div></li>`
+      : `<li><a class="pk-card" href="${esc(data.source.url)}/${esc(p.id)}" target="_blank" rel="noopener" title="원본 도감에서 그림과 자세한 내용 보기">${body}</a></li>`;
+  }).join('') || '<li class="pk-empty">이 조건에 맞는 테마팩이 없어요.</li>';
+}
+
 function renderLists() {
   const now = Date.now();
   const d = state.data;
@@ -236,6 +320,14 @@ function renderDetail() {
 document.addEventListener('click', (ev) => {
   const tab = ev.target.closest('.tab');
   if (tab) { state.game = tab.dataset.game; state.selected = null; saveFilter(); return render(); }
+  const pk = ev.target.closest('[data-pk]');
+  if (pk) {
+    const kind = pk.dataset.pk, v = pk.dataset.v;
+    if (kind === 'floor') state.pk.floor = Number(v) || null;
+    else state.pk[kind] = v;
+    if (kind === 'mode') state.pk.floor = null;
+    return renderPacks();
+  }
   const chip = ev.target.closest('.chip');
   if (chip) {
     const key = chip.dataset.key;
@@ -259,7 +351,8 @@ document.addEventListener('click', (ev) => {
   }
 });
 $('goNow').addEventListener('click', goNow);
-window.addEventListener('resize', () => state.data && renderTimeline());
+$('pkSearch').addEventListener('input', (ev) => { state.pk.q = ev.target.value.trim().toLowerCase(); renderPackGrid(); });
+window.addEventListener('resize', () => state.data && state.game !== PACKS && renderTimeline());
 
 load();
 setInterval(() => state.data && render(), 60e3);   // 남은 시간·지금 선 갱신
