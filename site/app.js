@@ -243,7 +243,7 @@ function renderPackGrid() {
   $('pkMeta').innerHTML = `<span><b>${shown.length}</b>개 / 전체 ${data.packs.length}개</span>`
     + `<span class="legend">칸 그림 = 일반 1~5층 / 하드 1~5 · 평행중첩 6~10 · 익스트림 11~15층</span>`
     + `<span class="src${data.ok ? '' : ' warn'}">${data.ok ? '' : '원본을 읽지 못해 지난 자료예요 · '}출처 <a href="${esc(data.source.url)}" target="_blank" rel="noopener">${esc(data.source.name)}</a>`
-    + `${data.sourceDate ? ` · 원본 자료 ${esc(data.sourceDate)}` : ''}${data.checkedAt ? ` · 확인 ${full(data.checkedAt)}` : ''}</span>`;
+    + `${data.sourceDate ? ` · 원본 자료 ${esc(data.sourceDate)}` : ''}${data.checkedAt ? ` · 확인 ${full(data.checkedAt)}` : ''} · 게임 그림과 글의 권리는 Project Moon에 있습니다</span>`;
 
   const cells = (list, count, mode) => {
     let s = '';

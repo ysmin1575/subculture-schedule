@@ -7,7 +7,8 @@
 //   "hide": ["목록에서 뺄 팩 이름"]
 // 하드 층 번호는 1~5 하드, 6~10 평행중첩, 11~15 익스트림이다.
 //
-// 그림: site/packs-img/ 에 "팩 이름.webp"(jpg·png도 됨)를 넣으면 그 팩 카드에 붙는다. 직접 찍은 게임 화면을 잘라 넣는 곳.
+// 그림: site/packs-img/ 에 "번호.webp"(예: 1001.webp) 또는 "팩 이름.webp"(jpg·png도 됨)를 넣으면 그 팩 카드에 붙는다.
+// 유수민이 모아 둔 표지(Desktop/test/림버스 테마팩/표지)를 가로 200px로 줄여 넣었다.
 // 파일 이름에 못 쓰는 글자(\ / : * ? " < > |)는 빼고 적는다. 예: "1호선 : 광기" → "1호선 광기.webp"
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 
@@ -88,7 +89,10 @@ try {
     if (hit) imgs.set(hit[1], f);
   }
 } catch { /* 그림 폴더가 아직 없음 */ }
-packs = packs.map(({ img, ...p }) => (imgs.has(fileKey(p.name)) ? { ...p, img: `packs-img/${encodeURIComponent(imgs.get(fileKey(p.name)))}` } : p));
+packs = packs.map(({ img, ...p }) => {
+  const f = imgs.get(p.id) || imgs.get(fileKey(p.name));   // "1001.webp"처럼 번호로 된 파일이 먼저
+  return f ? { ...p, img: `packs-img/${encodeURIComponent(f)}` } : p;
+});
 
 await mkdir(new URL('./site/data/', import.meta.url), { recursive: true });
 await writeFile(OUT, JSON.stringify({ generatedAt: new Date().toISOString(), checkedAt, ok: !error, error, source: SOURCE, sourceDate, packs }));

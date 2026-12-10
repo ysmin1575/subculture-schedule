@@ -204,10 +204,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .pk-meta .src.warn { color: var(--warn); }
 .pk-meta a { color: var(--sub); }
 .pk-meta a:hover { color: var(--accent); }
-.pk-grid { list-style: none; margin: 0; padding: 10px 12px 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 8px; }
+.pk-grid { list-style: none; margin: 0; padding: 10px 12px 14px; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
 .pk-card { display: flex; gap: 10px; height: 100%; padding: 8px 11px 10px; background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--gc); color: inherit; text-decoration: none; }
 .pk-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.pk-img { flex: none; align-self: flex-start; width: 58px; aspect-ratio: 11 / 20; object-fit: cover; background: var(--card2); }
+.pk-img { flex: none; align-self: flex-start; width: 84px; aspect-ratio: 11 / 20; object-fit: cover; background: var(--card2); margin: -1px 0 -3px -4px; }
 a.pk-card:hover, a.pk-card:focus-visible { border-color: var(--text); background: var(--card2); }
 .pk-top { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-height: 19px; font-size: 11px; color: var(--muted); }
 .pk-tag { padding: 0 5px; border: 1px solid var(--edge); color: var(--sub); }
@@ -230,5 +230,5 @@ a.pk-card:hover, a.pk-card:focus-visible { border-color: var(--text); background
   .pk-search { margin-left: 0; width: 100%; order: 3; }
   .pk-floors .fg { margin-left: 0; }
   .pk-meta .src { margin-left: 0; }
-  .pk-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  .pk-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 }
