@@ -1,0 +1,43 @@
+name: 일정 갱신
+
+# 2시간마다 공지를 다시 모아 사이트를 새로 올린다. 파일을 고쳐 올렸을 때와, 손으로 눌렀을 때도 돈다.
+on:
+  schedule:
+    - cron: '17 */2 * * *'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - id: pages
+        uses: actions/configure-pages@v6
+      - name: 지난번 일정 받아 두기 (공지 접속이 실패하면 이걸 그대로 쓴다)
+        run: |
+          mkdir -p site/data
+          curl -fsS "${{ steps.pages.outputs.base_url }}/data/schedule.json" -o site/data/schedule.json || rm -f site/data/schedule.json
+      - name: 공지 모으기
+        run: node collect.mjs
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

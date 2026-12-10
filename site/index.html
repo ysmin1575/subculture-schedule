@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ko" data-font="a">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0b0d">
+<title>서브컬쳐 일정표</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<script>
+  // 글자체 견본 고르기용: 주소 뒤에 ?font=a / b / c
+  (function () {
+    var sets = {
+      a: ['https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap'],
+      b: ['https://fonts.googleapis.com/css2?family=Orbit&family=JetBrains+Mono:wght@400;500;700&display=swap',
+          'https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.css'],
+      c: ['https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&display=swap',
+          'https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.css']
+    };
+    var f = new URLSearchParams(location.search).get('font');
+    if (!sets[f]) f = document.documentElement.dataset.font;
+    document.documentElement.dataset.font = f;
+    sets[f].forEach(function (href) {
+      var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; document.head.appendChild(l);
+    });
+  })();
+</script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="tag">서브컬쳐</span><h1>일정표</h1></div>
+  <div class="counts" id="counts"></div>
+  <div class="status" id="status" role="status"></div>
+</header>
+<div class="hazard" aria-hidden="true"></div>
+
+<main class="layout">
+  <section class="panel timeline" aria-label="일정 타임라인">
+    <div class="panel-head">
+      <h2><i></i>타임라인</h2>
+      <button class="btn" id="goNow" type="button">지금으로</button>
+    </div>
+    <div class="tl-scroll" id="tlScroll"><div class="tl" id="tl"></div></div>
+  </section>
+
+  <aside class="side">
+    <section class="panel detail" id="detail" aria-live="polite"></section>
+
+    <section class="panel">
+      <h3 class="sec">게임</h3>
+      <div class="chips" id="gameChips"></div>
+      <h3 class="sec">종류</h3>
+      <div class="chips" id="typeChips"></div>
+    </section>
+
+    <section class="panel">
+      <h3 class="sec">곧 끝나요 <small>7일 안</small></h3>
+      <ul class="dlist" id="endingList"></ul>
+    </section>
+
+    <section class="panel">
+      <h3 class="sec">곧 시작해요 <small>14일 안</small></h3>
+      <ul class="dlist" id="startingList"></ul>
+    </section>
+
+    <section class="panel" id="newsPanel" hidden>
+      <h3 class="sec">림버스 최근 공지</h3>
+      <ul class="news" id="newsList"></ul>
+    </section>
+  </aside>
+</main>
+
+<footer class="foot">
+  일정은 각 게임의 공식 공지에서 자동으로 가져옵니다. 점검 연장 등으로 실제와 다를 수 있어요.
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
