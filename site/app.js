@@ -2,6 +2,7 @@
 const DAY = 86400e3;
 const PAST_DAYS = 10;   // 오늘 기준 왼쪽으로 보여 줄 날 수
 const TOTAL_DAYS = 56;  // 타임라인 전체 날 수
+const NARROW = 900;     // 이 폭 이하는 폰 배치 (style.css의 @media와 같은 값)
 const GAME_ORDER = ['wuwa', 'zzz', 'limbus'];
 const GAME_SHORT = { wuwa: '명조', zzz: '젠레스 존 제로', limbus: '림버스 컴퍼니' };
 const GAME_TAB_SHORT = { wuwa: '명조', zzz: '젠존제', limbus: '림버스' }; // 폰처럼 좁은 화면의 탭 이름
@@ -26,9 +27,12 @@ const state = {
   pk: { mode: 'all', floor: null, group: 'all', q: '', open: null },   // open = 기프트를 보고 있는 팩 번호
   gifts: null,
   types: new Set(saved.types || TYPE_ORDER),
+  view: ['timeline', 'list'].includes(saved.view) ? saved.view : null,   // null = 직접 고른 적 없음 → 화면 폭으로 정한다
+  endedOpen: false,   // 끝난 일정 접이 (저장하지 않는다)
   selected: null,
   scrolled: false,
 };
+const viewOf = () => state.view || (innerWidth <= NARROW ? 'list' : 'timeline');
 
 // ── 날짜 표현 ──
 const startOfDay = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
@@ -36,6 +40,7 @@ const dayDiff = (t, now) => Math.round((startOfDay(t) - startOfDay(now)) / DAY);
 const hm = (t) => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const md = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()}(${WEEK[d.getDay()]})`; };
 const full = (t) => `${md(t)} ${hm(t)}`;
+const period = (it) => (it.allDay ? md(Date.parse(it.start)) : `${full(Date.parse(it.start))} ~ ${full(Date.parse(it.end))}`);
 
 function span(ms) {
   const h = Math.floor(ms / 3600e3);
@@ -44,18 +49,19 @@ function span(ms) {
   return `${Math.floor(h / 24)}일 ${h % 24}시간`;
 }
 
-// 막대·목록에 붙는 짧은 표시: D-3 / 오늘 04:59 / 2일 뒤 / 종료
+// 막대·목록 맨 앞에 붙는 짧은 꼬리표: D-3 / 오늘 04:59 / 2일 뒤 / 종료
 function dday(it, now) {
   const s = Date.parse(it.start), e = Date.parse(it.end);
-  if (now >= e) return { text: '종료', cls: '' };
+  if (now >= e) return { text: '종료', cls: 'ended' };
   if (now < s) {
     const d = dayDiff(s, now);
-    return { text: d === 0 ? `오늘 ${hm(s)}` : `${d}일 뒤`, cls: '' };
+    return { text: d === 0 ? `오늘 ${hm(s)}` : `${d}일 뒤`, cls: 'soon' };
   }
   const d = dayDiff(e, now);
   if (d === 0) return { text: `오늘 ${hm(e)}`, cls: 'now' };
-  return { text: `D-${d}`, cls: d <= 3 ? 'hot' : '' };
+  return { text: `D-${d}`, cls: d <= 3 ? 'hot' : 'on' };
 }
+const ddTag = (dd) => `<span class="dd num ${dd.cls}">${dd.text}</span>`;
 
 // ── 자료 받기 ──
 async function load() {
@@ -75,20 +81,52 @@ async function load() {
 }
 
 const visibleItems = () => state.data.items.filter((it) => state.types.has(it.type));
-const saveFilter = () => localStorage.setItem('schedule-filter', JSON.stringify({ game: state.game, types: [...state.types] }));
+const saveFilter = () => localStorage.setItem('schedule-filter', JSON.stringify({ game: state.game, types: [...state.types], view: state.view || undefined }));
+
+// 고른 게임의 일정 중 타임라인 기간에 걸친 것을, 아직 안 끝난 것(끝나는 순)과 끝난 것(최근 순)으로 나눈다
+function myItems(now) {
+  const t0 = startOfDay(now) - PAST_DAYS * DAY, t1 = t0 + TOTAL_DAYS * DAY;
+  const mine = visibleItems().filter((it) => it.game === state.game && Date.parse(it.end) > t0 && Date.parse(it.start) < t1);
+  const live = mine.filter((it) => now < Date.parse(it.end)).sort((a, b) => Date.parse(a.end) - Date.parse(b.end));
+  const ended = mine.filter((it) => now >= Date.parse(it.end)).sort((a, b) => Date.parse(b.end) - Date.parse(a.end));
+  const active = live.filter((it) => Date.parse(it.start) <= now);
+  const ending = active.filter((it) => Date.parse(it.end) - now < 7 * DAY).length;
+  return { t0, t1, live, ended, active, ending };
+}
+
+// 다시 그린 뒤에도 키보드 위치를 잃지 않게, 포커스가 있던 버튼을 찾을 길을 적어 둔다
+function focusPath() {
+  const a = document.activeElement;
+  if (!a || a === document.body || a.id) return null;   // id가 있는 칸은 다시 그려지지 않는다
+  const box = a.parentElement?.closest('[id]');
+  const attrs = [...a.attributes].filter((x) => x.name.startsWith('data-')).map((x) => `[${x.name}="${CSS.escape(x.value)}"]`).join('');
+  return box && attrs ? `#${box.id} ${a.tagName}${attrs}` : null;
+}
 
 // ── 그리기 ──
 function render() {
   renderStatus();
   if (!state.data) return;
-  renderChips();
-  const packs = state.game === PACKS;
-  $('tlScroll').hidden = packs;
-  $('goNow').hidden = packs;
+  const focus = focusPath();
+  renderTabs();
+  renderPickup();
+  const packs = state.game === PACKS, view = viewOf();
+  $('vband').hidden = $('toolbar').hidden = packs;
+  $('tlScroll').hidden = packs || view !== 'timeline';
+  $('listView').hidden = packs || view !== 'list';
+  $('goNow').hidden = view !== 'timeline';
   $('packs').hidden = !packs;
-  packs ? renderPacks() : renderTimeline();
+  for (const b of $('viewSeg').children) b.setAttribute('aria-pressed', b.dataset.view === view);
+  if (packs) renderPacks();
+  else {
+    const mine = myItems(Date.now());
+    renderBand(mine);
+    renderChips();
+    view === 'timeline' ? renderTimeline(mine) : renderList(mine);
+  }
   renderLists();
   renderDetail();
+  if (focus && document.activeElement === document.body) document.querySelector(focus)?.focus({ preventScroll: true });
 }
 
 function renderStatus() {
@@ -105,28 +143,58 @@ function renderStatus() {
   el.textContent = failed.length ? `${failed.join('·')} 공지를 못 받아왔어요 · 지난 자료 표시 중`
     : stale ? `갱신이 멈춘 것 같아요 · 마지막 ${full(d.generatedAt)}`
     : `자동 갱신 · ${full(d.generatedAt)}`;
-
-  const now = Date.now();
-  const active = d.items.filter((it) => Date.parse(it.start) <= now && now < Date.parse(it.end));
-  const n = (type) => active.filter((it) => it.type === type).length;
-  $('counts').innerHTML = `<span>진행 중 픽업<b>${n('banner')}</b></span><span>이벤트<b>${n('event')}</b></span>`;
 }
 
-function renderChips() {
+function renderTabs() {
   const tab = (key, long, short, color) =>
     `<button class="tab" type="button" role="tab" data-game="${key}" aria-selected="${state.game === key}" style="--gc:var(--${color})" aria-label="${long}"><span class="long">${long}</span><span class="short">${short}</span></button>`;
   $('gameTabs').innerHTML = GAME_ORDER.map((g) => tab(g, GAME_SHORT[g], GAME_TAB_SHORT[g], g)).join('') + tab(PACKS, '림버스 테마팩', '테마팩', 'limbus');
+}
+
+// 옆 패널 맨 위: 고른 게임의 진행 중인 픽업 (종류 거르개와 무관하게 센다, 테마팩 탭이면 림버스)
+function renderPickup() {
+  const g = state.game === PACKS ? 'limbus' : state.game, now = Date.now(), img = $('pickupImg');
+  $('pickup').hidden = false;
+  $('pickup').style.setProperty('--gc', `var(--${g})`);
+  // 그림은 게임이 바뀔 때만 src를 바꾼다 (1분마다 다시 그려도 깜빡이지 않게). 보이고 숨기는 건 load/error가 정한다
+  if (img.dataset.game !== g) { img.dataset.game = g; img.src = `banners/${g}.webp`; }
+  const list = state.data.items.filter((it) => it.game === g && it.type === 'banner' && Date.parse(it.start) <= now && now < Date.parse(it.end))
+    .sort((a, b) => Date.parse(a.end) - Date.parse(b.end));
+  $('pickupBody').innerHTML = list.length
+    ? `<div class="pu-head"><h3>진행 중인 픽업<span class="num">${list.length}</span></h3>${ddTag(dday(list[0], now))}</div>`
+      + `<ul class="pu-list">${list.slice(0, 3).map((it) => `<li><button class="pu-it" type="button" data-id="${esc(it.id)}">${esc(it.title)}</button></li>`).join('')}</ul>`
+      + (list.length > 3 ? `<p class="pu-more">외 ${list.length - 3}개</p>` : '')
+    : '<p class="pu-none">진행 중인 픽업이 없어요.</p>';
+}
+
+// 종류 칩은 막대 모양의 범례이기도 해서, 고른 게임 색으로 견본을 그린다
+function renderChips() {
+  $('toolbar').style.setProperty('--gc', `var(--${state.game})`);
   $('typeChips').innerHTML = TYPE_ORDER.map((t) =>
     `<button class="chip" type="button" data-kind="types" data-key="${t}" aria-pressed="${state.types.has(t)}"><span class="sw ${t}"></span>${TYPES[t]}</button>`).join('');
 }
 
-function renderTimeline() {
+// 버전 띠: 이 화면의 주인공. 버전 번호·이름과 다음 버전까지 남은 날
+function renderBand({ active, ending }) {
+  const now = Date.now(), meta = state.data.games[state.game] || {}, v = meta.version;
+  let html = '';
+  if (v) html += `<div class="vb-ver"><b class="vb-num num">${esc(v.label)}</b>${v.name ? `<span class="vb-name">「${esc(v.name)}」</span>` : ''}</div>`;
+  html += `<p class="vb-stats">진행 중 <b class="num">${active.length}</b><span class="sep">·</span>7일 안 종료 <b class="num${ending ? ' hot' : ''}">${ending}</b></p>`;
+  if (v?.end && Date.parse(v.end) > now) html += `<p class="vb-next">다음 버전까지 <b class="num">D-${dayDiff(Date.parse(v.end), now)}</b></p>`;
+  if (!meta.ok && meta.error) html += `<p class="vb-err">공지를 받아오지 못해 ${meta.fetchedAt ? full(meta.fetchedAt) + ' 자료를' : '빈 상태를'} 보여 주고 있어요.</p>`;
+  const el = $('vband');
+  el.className = 'vband' + (v ? '' : ' nov');
+  el.style.setProperty('--gc', `var(--${state.game})`);
+  el.innerHTML = html;
+}
+
+const fold = (n) => `<button class="fold" type="button" data-fold="" aria-expanded="${state.endedOpen}">끝난 일정 ${n}개</button>`;
+
+function renderTimeline({ t0, t1, live, ended }) {
   const now = Date.now();
   const scroll = $('tlScroll');
   // 넓은 모니터에서는 하루 칸을 늘려 타임라인이 창을 꽉 채우게 한다
   const dayW = Math.max(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--day')), scroll.clientWidth / TOTAL_DAYS);
-  const t0 = startOfDay(now) - PAST_DAYS * DAY;
-  const t1 = t0 + TOTAL_DAYS * DAY;
   const x = (t) => (Math.min(Math.max(t, t0), t1) - t0) / DAY * dayW;
   const today = startOfDay(now);
 
@@ -139,63 +207,73 @@ function renderTimeline() {
     if (we) bg += `<i class="we" style="left:${i * dayW}px"></i>`;
   }
 
-  const items = visibleItems().filter((it) => Date.parse(it.end) > t0 && Date.parse(it.start) < t1);
-  let lanes = '';
-  for (const g of GAME_ORDER) {
-    if (g !== state.game) continue;
-    const meta = state.data.games[g] || {};
-    const mine = items.filter((it) => it.game === g)
-      .sort((a, b) => TYPE_ORDER.indexOf(a.type) - TYPE_ORDER.indexOf(b.type) || Date.parse(a.end) - Date.parse(b.end));
-    const active = mine.filter((it) => Date.parse(it.start) <= now && now < Date.parse(it.end));
-    const ending = active.filter((it) => Date.parse(it.end) - now < 7 * DAY).length;
-    const v = meta.version;
+  const bar = (it) => {
+    const s = Date.parse(it.start), e = Date.parse(it.end);
+    const left = x(s), width = Math.max(x(e) - left, 8);
+    const extra = it.note || it.sub;
+    const label = `${ddTag(dday(it, now))}<b>${esc(it.title)}</b>${extra ? `<em>${esc(extra)}</em>` : ''}`;
+    const cls = ['bar', it.type, s < t0 ? 'cut-l' : '', state.selected === it.id ? 'sel' : ''].join(' ');
+    // 화면에 실제로 보이는 쪽(최근 3일 이후)이 짧으면 이름을 막대 밖에 적는다
+    const shown = x(e) - x(Math.max(s, today - 3 * DAY));
+    const pos = `left:${left}px;width:${width}px`;
+    // 글줄은 막대와 따로 겹쳐 둔다: 막대는 지난 구간 층 아래, 글줄은 그 위 (막대 안에 넣으면 크롬이 막대째 위로 올린다)
+    return `<div class="row"><button class="${cls}" type="button" data-id="${esc(it.id)}" style="${pos}"`
+      + ` aria-label="${esc(`${TYPES[it.type]} ${it.title}, ${full(s)}부터 ${full(e)}까지`)}"></button>`
+      + (shown < 200 ? `<span class="lbl out" style="left:${left + width}px;width:${TOTAL_DAYS * dayW - left - width}px"><span class="bl">${label}</span></span>`
+        : `<span class="lbl" style="${pos}"><span class="bl" style="max-width:${shown - 8}px">${label}</span></span>`) + '</div>';
+  };
 
-    let head = '';
-    if (v) head += `<span class="v"><b>${esc(v.label)}</b>${v.name ? ` 「${esc(v.name)}」` : ''}</span>`;
-    head += `<span class="kpi"><span>진행 중<b>${active.length}</b></span><span class="${ending ? 'hot' : ''}">7일 안 종료<b>${ending}</b></span>`;
-    if (v && v.end && Date.parse(v.end) > now) head += `<span>다음 버전까지<b>D-${dayDiff(Date.parse(v.end), now)}</b></span>`;
-    head += '</span>';
-
-    let rows = '';
-    if (v && v.end && Date.parse(v.end) > t0) {
-      const vs = v.start ? Date.parse(v.start) : t0;
-      rows += `<div class="row"><div class="vtrack" style="left:${x(vs)}px;width:${x(Date.parse(v.end)) - x(vs)}px"></div>`
-        + `<span class="vtrack-label" style="left:${x(Date.parse(v.end))}px">${esc(v.label)} 종료 ${full(v.end)}</span></div>`;
-    }
-    for (const it of mine) {
-      const s = Date.parse(it.start), e = Date.parse(it.end);
-      const left = x(s), width = Math.max(x(e) - left, 8);
-      const dd = dday(it, now);
-      const cls = ['bar', it.type, s < t0 ? 'cut-l' : '', now >= e ? 'ended' : '', now < s ? 'future' : '', state.selected === it.id ? 'sel' : ''].join(' ');
-      const extra = it.note || it.sub;
-      const label = `${esc(it.title)}${extra ? `<em>${esc(extra)}</em>` : ''}<span class="dd ${dd.cls}">${dd.text}</span>`;
-      // 화면에 실제로 보이는 쪽(최근 3일 이후)이 짧으면 이름을 막대 밖에 적는다
-      const narrow = x(e) - x(Math.max(s, today - 3 * DAY)) < 150;
-      rows += `<div class="row"><button class="${cls}" type="button" data-id="${esc(it.id)}" style="left:${left}px;width:${width}px"`
-        + ` aria-label="${esc(`${TYPES[it.type]} ${it.title}, ${full(s)}부터 ${full(e)}까지`)}">${narrow ? '' : `<span class="bl">${label}</span>`}</button>`
-        + (narrow ? `<span class="out" style="left:${left + width}px">${label}</span>` : '') + '</div>';
-    }
-
-    let note = '';
-    if (!meta.ok && meta.error) note = `<div class="lane-note err">공지를 받아오지 못해 ${meta.fetchedAt ? full(meta.fetchedAt) + ' 자료를' : '빈 상태를'} 보여 주고 있어요.</div>`;
-    else if (!mine.length) note = '<div class="lane-note">이 기간에 표시할 일정이 없어요.</div>';
-
-    lanes += `<section class="lane" style="--gc:var(--${g})"><div class="lane-head">${head}</div>${note}${rows}</section>`;
+  let rows = '';
+  const v = state.data.games[state.game]?.version;
+  if (v && v.end && Date.parse(v.end) > t0) {
+    const vs = v.start ? Date.parse(v.start) : t0;
+    rows += `<div class="vrow"><div class="vtrack" style="left:${x(vs)}px;width:${x(Date.parse(v.end)) - x(vs)}px"></div>`
+      + `<span class="vtrack-label num" style="left:${x(Date.parse(v.end))}px">${esc(v.label)} 종료 ${full(v.end)}</span></div>`;
   }
+  for (const t of TYPE_ORDER) {
+    const list = live.filter((it) => it.type === t);
+    if (list.length) rows += `<div class="grp"><b>${TYPES[t]}</b><span class="num">${list.length}</span></div>` + list.map(bar).join('');
+  }
+  if (ended.length) rows += fold(ended.length) + (state.endedOpen ? ended.map(bar).join('') : '');
+  if (!live.length && !ended.length) rows += '<p class="lane-note">이 기간에 표시할 일정이 없어요.</p>';
 
   const tl = $('tl');
   tl.style.width = `${TOTAL_DAYS * dayW}px`;
   tl.style.setProperty('--day', `${dayW}px`);
   tl.style.setProperty('--vw', `${scroll.clientWidth}px`);
-  tl.innerHTML = `<div class="axis">${axis}</div><div class="bg">${bg}</div><div class="now" style="left:${x(now)}px"></div>${lanes}`;
+  tl.style.setProperty('--gc', `var(--${state.game})`);
+  // 지난 구간은 어두운 층 하나로 덮어, 막대의 '남은 길이'만 밝게 남긴다
+  tl.innerHTML = `<div class="axis">${axis}</div><div class="bg">${bg}</div><div class="past" style="width:${x(now)}px"></div>`
+    + `<div class="nowline" style="left:${x(now)}px"></div>${rows}`;
 
   if (!state.scrolled) { goNow(); state.scrolled = true; }
 }
 
 function goNow() {
   const scroll = $('tlScroll');
-  const nowLine = scroll.querySelector('.now');
+  const nowLine = scroll.querySelector('.nowline');
   if (nowLine) scroll.scrollLeft = nowLine.offsetLeft - scroll.clientWidth * 0.22;
+}
+
+// 목록 보기: 급한 순으로 묶어 세로로
+function renderList({ live, ended }) {
+  const now = Date.now();
+  const row = (it) => {
+    const extra = it.note || it.sub;
+    return `<li><button class="lv-row${state.selected === it.id ? ' sel' : ''}" type="button" data-id="${esc(it.id)}" style="--gc:var(--${it.game})">`
+      + `${ddTag(dday(it, now))}`
+      + `<span><b class="lv-t">${esc(it.title)}</b><span class="lv-m">${TYPES[it.type]}${extra ? ` · ${esc(extra)}` : ''} · <span class="num">${period(it)}</span></span></span></button></li>`;
+  };
+  const group = (title, list) => (list.length
+    ? `<section class="lv-g"><h3 class="lv-h">${title}<span class="num">${list.length}</span></h3><ul>${list.map(row).join('')}</ul></section>` : '');
+  const active = live.filter((it) => Date.parse(it.start) <= now);
+  const today = active.filter((it) => dayDiff(Date.parse(it.end), now) === 0);
+  const week = active.filter((it) => !today.includes(it) && Date.parse(it.end) - now < 7 * DAY);
+  const rest = active.filter((it) => !today.includes(it) && !week.includes(it));
+  const soon = live.filter((it) => Date.parse(it.start) > now).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+  let html = group('오늘 끝나요', today) + group('7일 안에 끝나요', week) + group('진행 중', rest) + group('곧 시작해요', soon);
+  if (ended.length) html += `<section class="lv-g">${fold(ended.length)}${state.endedOpen ? `<ul>${ended.map(row).join('')}</ul>` : ''}</section>`;
+  $('listView').innerHTML = html || '<p class="lv-empty">이 조건에 맞는 일정이 없어요. 위의 종류 칩을 켜 보세요.</p>';
 }
 
 // ── 테마팩 ──
@@ -300,7 +378,7 @@ function renderPackDetail() {
   const pic = (id, cls) => `<img class="${cls}" src="gifts-img/${id}.webp" alt="" loading="lazy">`;
   const name = (id) => esc(g.gifts[id] || '이름 모름');
 
-  let html = '<div class="pkd-bar"><button class="btn" type="button" data-pkopen="">← 목록으로</button></div>'
+  let html = '<div class="pkd-bar"><button class="btn back" type="button" data-pkopen="">목록으로</button></div>'
     + `<div class="pkd-top">${p.img ? `<img class="pkd-cover" src="${esc(p.img)}" alt="">` : ''}<div class="pk-body">${packBody(p)}</div></div>`;
   if (!g) html += `<p class="pk-empty">${state.giftsFailed ? '기프트 자료를 읽지 못했어요. 잠시 뒤에 다시 열어 주세요.' : '기프트 자료를 불러오는 중이에요.'}</p>`;
   else if (!mine) html += '<p class="pk-empty">이 팩의 기프트 자료는 아직 없어요.</p>';
@@ -332,45 +410,38 @@ function renderLists() {
     id: `version:${g}`, game: g, type: 'update', title: `${d.games[g].version.label} 버전 종료 · 다음 버전`,
     start: d.games[g].version.start || d.games[g].version.end, end: d.games[g].version.end,
   }));
-  const li = (it, when) => {
-    const dd = dday(it, now);
-    return `<li style="--gc:var(--${it.game})"><button type="button" data-id="${esc(it.id)}"><span class="gbar"></span>`
-      + `<span><span class="t">${esc(it.title)}</span><span class="m">${GAME_SHORT[it.game]} · ${TYPES[it.type]} · ${full(when(it))}</span></span>`
-      + `<span class="dd ${dd.cls}">${dd.text}</span></button></li>`;
-  };
+  const li = (it, when) => `<li style="--gc:var(--${it.game})"><button type="button" data-id="${esc(it.id)}"><span class="gbar"></span>${ddTag(dday(it, now))}`
+    + `<span><span class="t">${esc(it.title)}</span><span class="m"><span class="g">${GAME_SHORT[it.game]}</span> · ${TYPES[it.type]} · <span class="num">${full(when(it))}</span></span></span></button></li>`;
   const all = [...visibleItems(), ...versions];
   const ending = all.filter((it) => Date.parse(it.start) <= now && now < Date.parse(it.end) && Date.parse(it.end) - now < 7 * DAY)
     .sort((a, b) => Date.parse(a.end) - Date.parse(b.end));
   const starting = visibleItems().filter((it) => Date.parse(it.start) > now && Date.parse(it.start) - now < 14 * DAY)
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
-  $('endingList').innerHTML = ending.map((it) => li(it, (i) => i.end)).join('') || '<li class="empty">7일 안에 끝나는 일정이 없어요.</li>';
-  $('startingList').innerHTML = starting.map((it) => li(it, (i) => i.start)).join('') || '<li class="empty">공지된 예정 일정이 아직 없어요.</li>';
+  $('endingList').innerHTML = ending.map((it) => li(it, (i) => Date.parse(i.end))).join('') || '<li class="empty">7일 안에 끝나는 일정이 없어요.</li>';
+  $('startingList').innerHTML = starting.map((it) => li(it, (i) => Date.parse(i.start))).join('') || '<li class="empty">공지된 예정 일정이 아직 없어요.</li>';
 
   const news = (state.game === 'limbus' && d.games.limbus?.news) || [];
   $('newsPanel').hidden = !news.length;
   $('newsList').innerHTML = news.map((n) =>
-    `<li><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a><time>${full(n.time)}</time></li>`).join('');
+    `<li><a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a><time class="num">${full(n.time)}</time></li>`).join('');
 }
 
+// 상세: 고른 일정이 있을 때만 나타난다 (PC는 옆 패널 맨 위, 폰은 아래에서 올라오는 시트)
 function renderDetail() {
   const el = $('detail');
   const it = state.data.items.find((i) => i.id === state.selected);
   el.classList.toggle('open', !!it);
-  if (!it) {
-    el.style.removeProperty('--gc');
-    el.innerHTML = '<h3 class="sec">상세</h3><p class="hint">막대나 목록을 누르면 기간과 남은 시간이 여기에 떠요.</p>';
-    return;
-  }
+  if (!it) { el.innerHTML = ''; return; }
   const now = Date.now(), s = Date.parse(it.start), e = Date.parse(it.end);
   const left = now >= e ? '끝난 일정이에요' : now < s ? `${span(s - now)} 뒤 시작` : `${span(e - now)} 남음`;
   const pct = Math.min(100, Math.max(0, (now - s) / (e - s) * 100));
   el.style.setProperty('--gc', `var(--${it.game})`);
   el.innerHTML = `<button class="x" type="button" aria-label="닫기">×</button>`
     + (it.img ? `<img src="${esc(it.img)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : '')
-    + `<span class="dg">${GAME_SHORT[it.game]}</span><span class="dt">${TYPES[it.type]}${it.sub ? ' · ' + esc(it.sub) : ''}</span>`
+    + `<div class="d-kind"><span class="dg">${GAME_SHORT[it.game]}</span><span class="dt">${TYPES[it.type]}${it.sub ? ' · ' + esc(it.sub) : ''}</span></div>`
     + `<h3>${esc(it.title)}</h3>${it.note ? `<p class="note">${esc(it.note)}</p>` : ''}`
-    + `<p class="when">${it.allDay ? md(s) : `${full(s)} ~ ${full(e)}`}</p>`
-    + `<div class="left">${left}</div><div class="prog"><i style="width:${pct}%"></i></div>`
+    + `<p class="when num">${period(it)}</p>`
+    + `<p class="left">${left}</p><div class="prog"><i style="width:${pct}%"></i></div>`
     + (it.url ? `<a href="${esc(it.url)}" target="_blank" rel="noopener">공지 원문 보기</a>` : '');
 }
 
@@ -397,6 +468,9 @@ document.addEventListener('click', (ev) => {
     if (kind === 'mode') state.pk.floor = null;
     return renderPacks();
   }
+  const view = ev.target.closest('[data-view]');
+  if (view) { state.view = view.dataset.view; saveFilter(); return render(); }
+  if (ev.target.closest('[data-fold]')) { state.endedOpen = !state.endedOpen; return render(); }
   const chip = ev.target.closest('.chip');
   if (chip) {
     const key = chip.dataset.key;
@@ -410,18 +484,25 @@ document.addEventListener('click', (ev) => {
     const id = pick.dataset.id;
     // 옆 목록은 세 게임을 다 보여 주므로, 누르면 그 게임 탭으로 넘어간다
     if (id.startsWith('version:')) { state.game = id.slice(8); saveFilter(); return render(); }
-    state.selected = state.selected === id && pick.classList.contains('bar') ? null : id;
+    const inView = pick.matches('.bar, .lv-row');   // 타임라인 막대·목록 줄은 다시 누르면 닫힌다
+    state.selected = state.selected === id && inView ? null : id;
     const it = state.data.items.find((i) => i.id === id);
     if (it && it.game !== state.game) { state.game = it.game; saveFilter(); }
     render();
-    if (!pick.classList.contains('bar')) {
-      document.querySelector(`.bar[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (!inView) {
+      const sel = viewOf() === 'list' ? '#listView .lv-row' : '#tl .bar';
+      document.querySelector(`${sel}[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   }
 });
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && state.selected) { state.selected = null; render(); }
+});
 $('goNow').addEventListener('click', goNow);
+$('pickupImg').addEventListener('load', (ev) => { ev.target.hidden = false; });
+$('pickupImg').addEventListener('error', (ev) => { ev.target.hidden = true; });   // 그림이 없으면 글줄만 남긴다
 $('pkSearch').addEventListener('input', (ev) => { state.pk.q = ev.target.value.trim().toLowerCase(); renderPackGrid(); });
-window.addEventListener('resize', () => state.data && state.game !== PACKS && renderTimeline());
+window.addEventListener('resize', () => state.data && state.game !== PACKS && render());
 
 load();
 setInterval(() => state.data && render(), 60e3);   // 남은 시간·지금 선 갱신
