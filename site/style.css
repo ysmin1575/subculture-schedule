@@ -41,7 +41,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hazard { height: 5px; flex: none; background: repeating-linear-gradient(-60deg, var(--accent) 0 9px, #07080a 9px 15px); }
 
 /* ── 배치 ── */
-.layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 12px; padding: 12px 16px; }
+.layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(360px, 34vw, 520px); gap: 12px; padding: 12px 16px; }
 .panel { background: var(--panel); border: 1px solid var(--line); }
 .side { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; min-height: 0; }
 .side .panel:not(.pickup) { padding: 14px 16px; }
