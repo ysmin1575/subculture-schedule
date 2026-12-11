@@ -217,8 +217,8 @@ function renderPacks() {
   if (open) return renderPackDetail();
   const btn = (kind, v, label, on) => `<button type="button" data-pk="${kind}" data-v="${esc(v)}" aria-pressed="${on}">${label}</button>`;
   $('pkMode').innerHTML = Object.entries(PK_MODES).map(([k, label]) => btn('mode', k, label, f.mode === k)).join('');
-  $('pkFloorRow').hidden = f.mode === 'all';
-  const zones = f.mode === 'normal' ? [['', 1, 5]] : PK_ZONES;
+  // 던전이 "전체"일 때 1~5층은 일반·하드 어느 쪽에 나와도 걸린다
+  const zones = f.mode === 'normal' ? [['', 1, 5]] : f.mode === 'all' ? [['일반·하드', 1, 5], ...PK_ZONES.slice(1)] : PK_ZONES;
   $('pkFloors').innerHTML = btn('floor', '', '전체', !f.floor) + zones.map(([name, a, b]) => {
     let s = name ? `<small>${name}</small>` : '';
     for (let n = a; n <= b; n++) s += btn('floor', n, n, f.floor === n);
@@ -237,7 +237,7 @@ function packBody(p) {
   const f = state.pk;
   const cells = (list, count, mode) => {
     let s = '';
-    for (let n = 1; n <= count; n++) s += `<i class="${list.includes(n) ? 'on' : ''}${f.mode === mode && f.floor === n ? ' sel' : ''}"></i>`;
+    for (let n = 1; n <= count; n++) s += `<i class="${list.includes(n) ? 'on' : ''}${(f.mode === mode || f.mode === 'all') && f.floor === n ? ' sel' : ''}"></i>`;
     return s;
   };
   const where = [p.normal.length ? `일반 ${floorText(p.normal)}F` : '', p.hard.length ? `하드 ${floorText(p.hard)}F` : ''].filter(Boolean).join(' / ') || '등장 층 정보 없음';
@@ -262,7 +262,7 @@ function renderPackGrid() {
   const shown = data.packs.filter((p) => {
     if (f.group !== 'all' && p.group !== f.group) return false;
     if (f.q && !p.name.toLowerCase().includes(f.q)) return false;
-    if (f.mode === 'all') return true;
+    if (f.mode === 'all') return !f.floor || p.normal.includes(f.floor) || p.hard.includes(f.floor);
     return f.floor ? p[f.mode].includes(f.floor) : p[f.mode].length > 0;
   });
   $('pkMeta').innerHTML = `<span><b>${shown.length}</b>개 / 전체 ${data.packs.length}개</span>`
