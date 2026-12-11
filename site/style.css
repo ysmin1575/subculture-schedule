@@ -5,13 +5,10 @@
   --accent: #d4e83e; --ink: #0a0a0a; --warn: #ffb547; --bad: #ff7a7a;
   --wuwa: #5cc8e0; --zzz: #ffa630; --limbus: #e8455c;
   --day: 36px; --row: 36px; --cut: 8px;
-  --f-body: system-ui, sans-serif; --f-display: var(--f-body); --f-num: var(--f-body);
-  --display-weight: 400;
+  /* 숫자 글자체에는 한글이 없어서 본문체가 뒤를 받친다 */
+  --f-body: "SUIT Variable", system-ui, sans-serif; --f-display: "Paperlogy", var(--f-body); --f-num: "Chakra Petch", var(--f-body);
+  --display-weight: 800;
 }
-/* 숫자 글자체에는 한글이 없어서 본문체가 뒤를 받친다 */
-html[data-font="a"] { --f-body: "Wanted Sans Variable", system-ui, sans-serif; --f-display: "Do Hyeon", var(--f-body); --f-num: "Chakra Petch", var(--f-body); }
-html[data-font="b"] { --f-body: "SUIT Variable", system-ui, sans-serif; --f-display: "Paperlogy", var(--f-body); --f-num: "Chakra Petch", var(--f-body); --display-weight: 800; }
-html[data-font="c"] { --f-body: "IBM Plex Sans KR", system-ui, sans-serif; --f-display: "Do Hyeon", var(--f-body); --f-num: "IBM Plex Mono", var(--f-body); }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }

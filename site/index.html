@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko" data-font="a">
+<html lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,26 +10,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-<script>
-  // 글자체 견본 고르기용: 주소 뒤에 ?font=a / b / c  (a = 추천, c = 예전 것)
-  (function () {
-    var G = 'https://fonts.googleapis.com/css2?', NUM = 'family=Chakra+Petch:wght@500;600;700';
-    var sets = {
-      a: [G + 'family=Do+Hyeon&' + NUM + '&display=swap',
-          'https://cdn.jsdelivr.net/gh/wanteddev/wanted-sans@v1.0.3/packages/wanted-sans/fonts/webfonts/variable/split/WantedSansVariable.min.css'],
-      b: [G + NUM + '&display=swap',
-          'https://cdn.jsdelivr.net/gh/fonts-archive/Paperlogy/Paperlogy.css',
-          'https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.css'],
-      c: [G + 'family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap']
-    };
-    var f = new URLSearchParams(location.search).get('font');
-    if (!sets[f]) f = document.documentElement.dataset.font;
-    document.documentElement.dataset.font = f;
-    sets[f].forEach(function (href) {
-      var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = href; document.head.appendChild(l);
-    });
-  })();
-</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/fonts-archive/Paperlogy/Paperlogy.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/sun-typeface/SUIT@2/fonts/variable/woff2/SUIT-Variable.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
