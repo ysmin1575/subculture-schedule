@@ -307,7 +307,7 @@ function renderPackDetail() {
   else {
     html += `<section class="pkd-sec"><h3 class="sec">전용 · 보상 기프트 <small>${mine.special.length}종</small></h3>`
       + (mine.special.length ? `<ul class="gift-list">${mine.special.map(([id, how, note]) =>
-        `<li>${pic(id, 'gi')}<span><b>${name(id)}</b><small>${esc(how)}${note ? ` · ${esc(note)}` : ''}</small></span></li>`).join('')}</ul>`
+        `<li>${pic(id, 'gi')}<span><b>${name(id)}</b><small>${esc(how)}${note ? ` · ${esc(note.replace(/ \(.*\)$/, ''))}부터 획득` : ''}</small></span></li>`).join('')}</ul>`
         : '<p class="pkd-none">이 팩에만 있는 전용·보상 기프트는 없어요.</p>') + '</section>';
 
     const poolCount = mine.pool.reduce((n, k) => n + k[1].length, 0);
