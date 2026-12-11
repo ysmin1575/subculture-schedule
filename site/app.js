@@ -23,7 +23,8 @@ const state = {
   loadFailed: false,
   game: [...GAME_ORDER, PACKS].includes(saved.game) ? saved.game : GAME_ORDER[0],   // 지금 보이는 탭 (게임 하나 또는 테마팩)
   packs: null,
-  pk: { mode: 'all', floor: null, group: 'all', q: '' },
+  pk: { mode: 'all', floor: null, group: 'all', q: '', open: null },   // open = 기프트를 보고 있는 팩 번호
+  gifts: null,
   types: new Set(saved.types || TYPE_ORDER),
   selected: null,
   scrolled: false,
@@ -210,6 +211,10 @@ function floorText(list) {
 
 function renderPacks() {
   const f = state.pk, data = state.packs;
+  const open = !!(f.open && data?.packs.some((p) => p.id === f.open));
+  $('pkList').hidden = open;
+  $('pkDetail').hidden = !open;
+  if (open) return renderPackDetail();
   const btn = (kind, v, label, on) => `<button type="button" data-pk="${kind}" data-v="${esc(v)}" aria-pressed="${on}">${label}</button>`;
   $('pkMode').innerHTML = Object.entries(PK_MODES).map(([k, label]) => btn('mode', k, label, f.mode === k)).join('');
   $('pkFloorRow').hidden = f.mode === 'all';
@@ -227,8 +232,28 @@ function renderPacks() {
   renderPackGrid();
 }
 
+// 카드와 상세 화면이 같이 쓰는 팩 설명 (분류·꼬리표·이름·등장 층·칸 그림)
+function packBody(p) {
+  const f = state.pk;
+  const cells = (list, count, mode) => {
+    let s = '';
+    for (let n = 1; n <= count; n++) s += `<i class="${list.includes(n) ? 'on' : ''}${f.mode === mode && f.floor === n ? ' sel' : ''}"></i>`;
+    return s;
+  };
+  const where = [p.normal.length ? `일반 ${floorText(p.normal)}F` : '', p.hard.length ? `하드 ${floorText(p.hard)}F` : ''].filter(Boolean).join(' / ') || '등장 층 정보 없음';
+  const isNew = p.firstSeen && Date.now() - Date.parse(p.firstSeen) < PK_NEW_DAYS * DAY;
+  return `<span class="pk-top"><span>${esc(p.group)}</span>`
+    + (p.tier === '하드' ? '<span class="pk-tag tier">난이도 하드</span>' : '')
+    + (p.long ? '<span class="pk-tag">장기 전투</span>' : '')
+    + (isNew ? '<span class="pk-tag new">새로 올라옴</span>' : '')
+    + (p.manual ? '<span class="pk-tag">직접 추가</span>' : '') + '</span>'
+    + `<span class="pk-name">${esc(p.name)}</span><span class="pk-where">${where}</span>`
+    + `<span class="pk-map" aria-hidden="true"><span>일반</span><span class="pk-cells">${cells(p.normal, 5, 'normal')}</span>`
+    + `<span>하드</span><span class="pk-cells">${cells(p.hard, 15, 'hard')}</span></span>`;
+}
+
 function renderPackGrid() {
-  const f = state.pk, data = state.packs, now = Date.now();
+  const f = state.pk, data = state.packs;
   if (!data) {
     $('pkMeta').textContent = '';
     $('pkGrid').innerHTML = '<li class="pk-empty">테마팩 자료를 아직 받지 못했어요. 잠시 뒤에 다시 열어 주세요.</li>';
@@ -242,28 +267,61 @@ function renderPackGrid() {
   });
   $('pkMeta').innerHTML = `<span><b>${shown.length}</b>개 / 전체 ${data.packs.length}개</span>`
     + `<span class="legend">칸 그림 = 일반 1~5층 / 하드 1~5 · 평행중첩 6~10 · 익스트림 11~15층</span>`
-    + `<span class="src${data.ok ? '' : ' warn'}">${data.ok ? '' : '원본을 읽지 못해 지난 자료예요 · '}출처 <a href="${esc(data.source.url)}" target="_blank" rel="noopener">${esc(data.source.name)}</a>`
+    + `<span class="src${data.ok ? '' : ' warn'}">${data.ok ? '' : '원본을 읽지 못해 지난 자료예요 · '}자료 출처 ${esc(data.source.name)}`
     + `${data.sourceDate ? ` · 원본 자료 ${esc(data.sourceDate)}` : ''}${data.checkedAt ? ` · 확인 ${full(data.checkedAt)}` : ''} · 게임 그림과 글의 권리는 Project Moon에 있습니다</span>`;
+  $('pkGrid').innerHTML = shown.map((p) =>
+    `<li><button class="pk-card" type="button" data-pkopen="${esc(p.id)}" aria-label="${esc(p.name)} 기프트 보기">`
+    + (p.img ? `<img class="pk-img" src="${esc(p.img)}" alt="" loading="lazy">` : '')
+    + `<span class="pk-body">${packBody(p)}</span></button></li>`).join('') || '<li class="pk-empty">이 조건에 맞는 테마팩이 없어요.</li>';
+}
 
-  const cells = (list, count, mode) => {
-    let s = '';
-    for (let n = 1; n <= count; n++) s += `<i class="${list.includes(n) ? 'on' : ''}${f.mode === mode && f.floor === n ? ' sel' : ''}"></i>`;
-    return s;
-  };
-  $('pkGrid').innerHTML = shown.map((p) => {
-    const where = [p.normal.length ? `일반 ${floorText(p.normal)}F` : '', p.hard.length ? `하드 ${floorText(p.hard)}F` : ''].filter(Boolean).join(' / ') || '등장 층 정보 없음';
-    const isNew = p.firstSeen && now - Date.parse(p.firstSeen) < PK_NEW_DAYS * DAY;
-    const body = (p.img ? `<img class="pk-img" src="${esc(p.img)}" alt="" loading="lazy">` : '') + `<span class="pk-body"><span class="pk-top"><span>${esc(p.group)}</span>`
-      + (p.tier === '하드' ? '<span class="pk-tag tier">난이도 하드</span>' : '')
-      + (p.long ? '<span class="pk-tag">장기 전투</span>' : '')
-      + (isNew ? '<span class="pk-tag new">새로 올라옴</span>' : '')
-      + (p.manual ? '<span class="pk-tag">직접 추가</span>' : '') + '</span>'
-      + `<span class="pk-name">${esc(p.name)}</span><span class="pk-where">${where}</span>`
-      + `<span class="pk-map" aria-hidden="true"><span>일반</span><span class="pk-cells">${cells(p.normal, 5, 'normal')}</span>`
-      + `<span>하드</span><span class="pk-cells">${cells(p.hard, 15, 'hard')}</span></span></span>`;
-    return p.manual ? `<li><div class="pk-card">${body}</div></li>`
-      : `<li><a class="pk-card" href="${esc(data.source.url)}/${esc(p.id)}" target="_blank" rel="noopener" title="원본 도감에서 그림과 자세한 내용 보기">${body}</a></li>`;
-  }).join('') || '<li class="pk-empty">이 조건에 맞는 테마팩이 없어요.</li>';
+// 기프트 자료(packs-gifts.json)는 팩을 처음 열 때 한 번만 받는다
+async function loadGifts() {
+  if (state.gifts || state.giftsBusy) return;
+  state.giftsBusy = true;
+  try {
+    const res = await fetch('packs-gifts.json');
+    if (!res.ok) throw new Error(res.status);
+    state.gifts = await res.json();
+    state.giftsFailed = false;
+  } catch { state.giftsFailed = true; }
+  state.giftsBusy = false;
+  if (state.game === PACKS && state.pk.open) renderPackDetail();
+}
+
+function renderPackDetail() {
+  const p = state.packs?.packs.find((x) => x.id === state.pk.open);
+  const el = $('pkDetail');
+  if (!p) return;
+  const g = state.gifts, mine = g?.packs[p.id];
+  const key = `${p.id}:${g ? 'ok' : state.giftsFailed ? 'fail' : 'wait'}`;
+  if (el.dataset.key === key) return;   // 1분마다 다시 그릴 때 깜빡이지 않게
+  el.dataset.key = key;
+  const pic = (id, cls) => `<img class="${cls}" src="gifts-img/${id}.webp" alt="" loading="lazy">`;
+  const name = (id) => esc(g.gifts[id] || '이름 모름');
+
+  let html = '<div class="pkd-bar"><button class="btn" type="button" data-pkopen="">← 목록으로</button></div>'
+    + `<div class="pkd-top">${p.img ? `<img class="pkd-cover" src="${esc(p.img)}" alt="">` : ''}<div class="pk-body">${packBody(p)}</div></div>`;
+  if (!g) html += `<p class="pk-empty">${state.giftsFailed ? '기프트 자료를 읽지 못했어요. 잠시 뒤에 다시 열어 주세요.' : '기프트 자료를 불러오는 중이에요.'}</p>`;
+  else if (!mine) html += '<p class="pk-empty">이 팩의 기프트 자료는 아직 없어요.</p>';
+  else {
+    html += `<section class="pkd-sec"><h3 class="sec">전용 · 보상 기프트 <small>${mine.special.length}종</small></h3>`
+      + (mine.special.length ? `<ul class="gift-list">${mine.special.map(([id, how, note]) =>
+        `<li>${pic(id, 'gi')}<span><b>${name(id)}</b><small>${esc(how)}${note ? ` · ${esc(note)}` : ''}</small></span></li>`).join('')}</ul>`
+        : '<p class="pkd-none">이 팩에만 있는 전용·보상 기프트는 없어요.</p>') + '</section>';
+
+    const poolCount = mine.pool.reduce((n, k) => n + k[1].length, 0);
+    html += `<section class="pkd-sec"><h3 class="sec">기프트 풀 <small>${poolCount}종 · 키워드별</small></h3>`
+      + mine.pool.map(([kw, ids]) => `<div class="pool-kw"><span class="kw">${esc(kw)}<b>${ids.length}</b></span>`
+        + `<ul class="gift-tiles">${ids.map((id) => `<li>${pic(id, 'gi')}<span>${name(id)}</span></li>`).join('')}</ul></div>`).join('') + '</section>';
+
+    html += `<section class="pkd-sec"><h3 class="sec">이벤트별 기프트 <small>${mine.events.length}개 이벤트</small></h3>`
+      + (mine.events.length ? `<ul class="ev-list">${mine.events.map(([ev, kind, ids]) =>
+        `<li><span class="ev-n">${esc(ev)}</span><span class="pk-tag">${esc(kind)}</span><span class="ev-g">`
+        + (ids.map((id) => `<span class="gchip">${pic(id, 'gs')}${name(id)}</span>`).join('') || '<span class="pkd-none">기프트 없음</span>') + '</span></li>').join('')}</ul>`
+        : '<p class="pkd-none">등록된 이벤트가 없어요.</p>') + '</section>';
+  }
+  el.innerHTML = html;
 }
 
 function renderLists() {
@@ -319,7 +377,18 @@ function renderDetail() {
 // ── 누르기 ──
 document.addEventListener('click', (ev) => {
   const tab = ev.target.closest('.tab');
-  if (tab) { state.game = tab.dataset.game; state.selected = null; saveFilter(); return render(); }
+  if (tab) { state.game = tab.dataset.game; state.selected = null; state.pk.open = null; saveFilter(); return render(); }
+  const open = ev.target.closest('[data-pkopen]');
+  if (open) {
+    // 팩을 열 때 보던 자리를 기억했다가, 목록으로 돌아오면 그 자리로 되돌린다
+    const box = $('packs'), id = open.dataset.pkopen;
+    if (id) { state.pk.back = [box.scrollTop, window.scrollY]; state.pk.open = id; loadGifts(); }
+    else state.pk.open = null;
+    renderPacks();
+    if (id) { box.scrollTop = 0; if (box.getBoundingClientRect().top < 0) box.scrollIntoView(); }
+    else { box.scrollTop = state.pk.back?.[0] || 0; window.scrollTo(0, state.pk.back?.[1] || 0); }
+    return;
+  }
   const pk = ev.target.closest('[data-pk]');
   if (pk) {
     const kind = pk.dataset.pk, v = pk.dataset.v;
